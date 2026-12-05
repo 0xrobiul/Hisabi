@@ -240,4 +240,14 @@ class ExampleUnitTest {
         assertEquals(0L, Formatters.computePercentageCents(0L, 185))
         assertEquals(0L, Formatters.computePercentageCents(100_000L, 0))
     }
+
+    @Test
+    fun currentWeekBounds_spansExactSevenDaysFromMonday() {
+        val (startMs, endMs) = Formatters.currentWeekBounds()
+        val zone = ZoneId.systemDefault()
+        val startDate = Instant.ofEpochMilli(startMs).atZone(zone).toLocalDate()
+        val endDate = Instant.ofEpochMilli(endMs).atZone(zone).toLocalDate()
+        assertEquals(java.time.DayOfWeek.MONDAY, startDate.dayOfWeek)
+        assertEquals(startDate.plusDays(7), endDate)
+    }
 }

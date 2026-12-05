@@ -56,7 +56,11 @@ import com.patrykandpatrick.vico.core.cartesian.data.CartesianChartModelProducer
 import com.patrykandpatrick.vico.core.cartesian.data.CartesianValueFormatter
 import com.patrykandpatrick.vico.core.cartesian.data.columnSeries
 import com.patrykandpatrick.vico.core.cartesian.layer.ColumnCartesianLayer
+import com.patrykandpatrick.vico.core.common.data.ExtraStore
 import com.patrykandpatrick.vico.core.common.shape.CorneredShape
+import kotlin.math.roundToInt
+
+private val ChartLabelsKey = ExtraStore.Key<List<String>>()
 
 @Composable
 fun IncomeExpenseVicoChart(
@@ -64,27 +68,12 @@ fun IncomeExpenseVicoChart(
     showIncomeSeries: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    val modelProducer = remember { CartesianChartModelProducer() }
-    val labels = remember(points) { points.map { it.label } }
-
-    LaunchedEffect(points, showIncomeSeries) {
-        if (points.isNotEmpty()) {
-            modelProducer.runTransaction {
-                columnSeries {
-                    if (showIncomeSeries) {
-                        series(points.map { (it.incomeCents / 100L).toInt().coerceAtLeast(0) })
-                    }
-                    series(points.map { (it.expenseCents / 100L).toInt().coerceAtLeast(0) })
-                }
-            }
-        }
-    }
-
-    if (points.isEmpty() || points.all { it.incomeCents == 0L && it.expenseCents == 0L }) {
+    val hasData = points.isNotEmpty() && points.any { it.incomeCents > 0L || it.expenseCents > 0L }
+    if (!hasData) {
         Box(
             modifier = modifier
                 .fillMaxWidth()
-                .height(150.dp)
+                .height(144.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainer)
                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
@@ -111,28 +100,58 @@ fun IncomeExpenseVicoChart(
     )
 
     val columns = if (showIncomeSeries) listOf(incomeColumn, expenseColumn) else listOf(expenseColumn)
-    val bottomFormatter = remember(labels) {
-        CartesianValueFormatter { _, value, _ ->
-            val idx = value.toInt()
-            labels.getOrNull(idx) ?: ""
-        }
-    }
 
-    CartesianChartHost(
-        chart = rememberCartesianChart(
-            rememberColumnCartesianLayer(
-                columnProvider = ColumnCartesianLayer.ColumnProvider.series(columns),
+    androidx.compose.runtime.key<Unit>(points.size, showIncomeSeries) {
+        val modelProducer = remember { CartesianChartModelProducer() }
+        val safeLabels = remember(points) { points.map { it.label.ifBlank { " " } } }
+
+        LaunchedEffect(points, showIncomeSeries) {
+            modelProducer.runTransaction {
+                columnSeries {
+                    if (showIncomeSeries) {
+                        series(
+                            points.map {
+                                (it.incomeCents / 100L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+                            }
+                        )
+                    }
+                    series(
+                        points.map {
+                            (it.expenseCents / 100L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+                        }
+                    )
+                }
+                extras { store ->
+                    store[ChartLabelsKey] = safeLabels
+                }
+            }
+        }
+
+        val bottomFormatter = remember {
+            CartesianValueFormatter { context, value, _ ->
+                val labels = context.model.extraStore.getOrNull(ChartLabelsKey)
+                val idx = value.roundToInt()
+                labels?.getOrNull(idx)?.takeIf { it.isNotBlank() } ?: " "
+            }
+        }
+
+        CartesianChartHost(
+            chart = rememberCartesianChart(
+                rememberColumnCartesianLayer(
+                    columnProvider = ColumnCartesianLayer.ColumnProvider.series(columns),
+                ),
+                startAxis = VerticalAxis.rememberStart(),
+                bottomAxis = HorizontalAxis.rememberBottom(
+                    valueFormatter = bottomFormatter,
+                ),
             ),
-            startAxis = VerticalAxis.rememberStart(),
-            bottomAxis = HorizontalAxis.rememberBottom(
-                valueFormatter = bottomFormatter,
-            ),
-        ),
-        modelProducer = modelProducer,
-        modifier = modifier
-            .fillMaxWidth()
-            .height(180.dp),
-    )
+            modelProducer = modelProducer,
+            animationSpec = null,
+            modifier = modifier
+                .fillMaxWidth()
+                .height(176.dp),
+        )
+    }
 }
 
 @Composable

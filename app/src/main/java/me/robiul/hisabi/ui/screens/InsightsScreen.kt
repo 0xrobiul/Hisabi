@@ -2,15 +2,14 @@ package me.robiul.hisabi.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,7 +29,7 @@ import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Savings
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,7 +48,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.robiul.hisabi.ui.components.CategoryDonutChart
+import me.robiul.hisabi.ui.components.HisabiTopHeader
 import me.robiul.hisabi.ui.components.IncomeExpenseVicoChart
+import me.robiul.hisabi.ui.components.SegmentedPillBar
+import me.robiul.hisabi.ui.components.VaultCard
 import me.robiul.hisabi.ui.theme.AccentGreen
 import me.robiul.hisabi.ui.theme.ChampagneGold
 import me.robiul.hisabi.ui.theme.InterFontFamily
@@ -91,169 +92,194 @@ fun InsightsScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            Column {
-                Text("Insights & Reports", style = MaterialTheme.typography.headlineMedium)
-                Text(
-                    text = "Income vs Expense analytics, savings & exports",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            HisabiTopHeader(
+                title = "Insights",
+                subtitle = "Income vs Expense analytics, savings & exports",
+            )
         }
 
         item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                AnalyticsGranularity.entries.forEach { gran ->
-                    FilterChip(
-                        selected = state.insightsGranularity == gran,
-                        onClick = { onSelectGranularity(gran) },
-                        label = { Text(gran.label) },
-                        modifier = Modifier.testTag("insights_granularity_${gran.name.lowercase()}"),
-                    )
-                }
-            }
+            SegmentedPillBar(
+                items = AnalyticsGranularity.entries,
+                selectedItem = state.insightsGranularity,
+                labelFor = { it.label },
+                onSelect = onSelectGranularity,
+                tagFor = { "insights_granularity_${it.name.lowercase()}" },
+            )
         }
 
         if (state.insightsGranularity != AnalyticsGranularity.DAILY) {
             item {
-                val navShape = RoundedCornerShape(16.dp)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(navShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, navShape)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                VaultCard(
+                    cornerRadius = 18.dp,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                 ) {
-                    val delta = if (state.insightsGranularity == AnalyticsGranularity.YEARLY) -12L else -1L
-                    IconButton(onClick = { onShiftMonth(delta) }) {
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Previous period")
-                    }
-                    Text(text = periodTitle, style = MaterialTheme.typography.titleMedium)
-                    IconButton(onClick = { onShiftMonth(-delta) }) {
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Next period")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val delta = if (state.insightsGranularity == AnalyticsGranularity.YEARLY) -12L else -1L
+                        IconButton(
+                            onClick = { onShiftMonth(delta) },
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Previous period")
+                        }
+                        Text(
+                            text = periodTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        IconButton(
+                            onClick = { onShiftMonth(-delta) },
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Next period")
+                        }
                     }
                 }
             }
         }
 
+        // Unified Executive Analytics Card
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val positiveNet = state.insightsNetCashflowCents >= 0L
+            val netColor = if (positiveNet) SemanticIncome else SemanticExpense
+
+            VaultCard(
+                highlighted = true,
+                cornerRadius = 24.dp,
+                contentPadding = PaddingValues(18.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(
+                            text = "NET CASH FLOW",
+                            style = MaterialTheme.typography.labelMedium,
+                            letterSpacing = 1.0.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = Formatters.formatMoney(
+                                state.insightsNetCashflowCents,
+                                currency,
+                                hideBalances,
+                                showPlus = state.insightsNetCashflowCents > 0L,
+                            ),
+                            fontFamily = InterFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 26.sp,
+                            letterSpacing = (-0.5).sp,
+                            color = netColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(SemanticIncome.copy(alpha = 0.14f))
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = "Saved ${state.insightsSavingsRatePercent}%",
+                                fontFamily = InterFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.sp,
+                                color = SemanticIncome,
+                            )
+                        }
+                        if (state.insightsPrevExpenseCents > 0L) {
+                            val sign = if (changePct > 0) "+" else ""
+                            val cmpColor = if (changePct > 0) SemanticExpense else SemanticIncome
+                            Text(
+                                text = "$sign$changePct% vs prev",
+                                fontFamily = InterFontFamily,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 11.sp,
+                                color = cmpColor,
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    InsightMetricTile(
-                        label = "Total Income",
+                    InsightCompactStat(
+                        label = "Income",
                         value = Formatters.formatMoney(state.insightsIncomeCents, currency, hideBalances),
                         accent = SemanticIncome,
                         modifier = Modifier.weight(1f),
                     )
-                    InsightMetricTile(
-                        label = "Total Expense",
+                    InsightCompactStat(
+                        label = "Expenses",
                         value = Formatters.formatMoney(state.insightsExpenseCents, currency, hideBalances),
                         accent = SemanticExpense,
                         modifier = Modifier.weight(1f),
                     )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    InsightMetricTile(
-                        label = "Net Cash Flow",
-                        value = Formatters.formatMoney(
-                            state.insightsNetCashflowCents,
-                            currency,
-                            hideBalances,
-                            showPlus = state.insightsNetCashflowCents > 0L,
-                        ),
-                        accent = if (state.insightsNetCashflowCents >= 0L) AccentGreen else SemanticExpense,
-                        modifier = Modifier.weight(1f),
-                    )
-                    InsightMetricTile(
-                        label = "Avg Daily Spend",
+                    InsightCompactStat(
+                        label = "Avg / Day",
                         value = Formatters.formatMoney(state.insightsAverageDailyExpenseCents, currency, hideBalances),
                         accent = ChampagneGold,
                         modifier = Modifier.weight(1f),
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    InsightMetricTile(
-                        label = "Savings Rate",
-                        value = "${state.insightsSavingsRatePercent}%",
-                        accent = SemanticIncome,
-                        modifier = Modifier.weight(1f),
-                    )
-                    val topCat = state.insightsCategoryBreakdown.firstOrNull()
-                    InsightMetricTile(
-                        label = "Highest Category",
-                        value = topCat?.let { "${it.name} (${it.percentInt}%)" } ?: "None",
-                        accent = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
 
-                if (state.insightsPrevExpenseCents > 0L) {
-                    val sign = if (changePct > 0) "+" else ""
-                    val cmpColor = if (changePct > 0) SemanticExpense else SemanticIncome
-                    val cmpShape = RoundedCornerShape(16.dp)
+                val topCat = state.insightsCategoryBreakdown.firstOrNull()
+                if (topCat != null) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(cmpShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, cmpShape)
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "vs. Previous Period Expense",
-                            style = MaterialTheme.typography.bodySmall,
+                            text = "Top Spending Category",
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f).padding(end = 8.dp),
                         )
                         Text(
-                            text = "$sign$changePct% (${Formatters.formatMoney(diffExpense, currency, hideBalances, showPlus = diffExpense > 0)})",
+                            text = "${topCat.name} (${topCat.percentInt}%)",
                             fontFamily = InterFontFamily,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 12.sp,
-                            color = cmpColor,
+                            color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
-                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
             }
         }
 
+        // Income vs Expense Bar Chart Card
         item {
-            val cardShape = RoundedCornerShape(22.dp)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(cardShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, cardShape)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+            VaultCard(cornerRadius = 24.dp) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -278,66 +304,79 @@ fun InsightsScreen(
             }
         }
 
+        // Category Breakdown Card
         item {
-            val donutShape = RoundedCornerShape(22.dp)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(donutShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, donutShape)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
+            VaultCard(cornerRadius = 24.dp) {
                 Text(
                     text = "Category Breakdown",
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                CategoryDonutChart(
-                    breakdown = state.insightsCategoryBreakdown,
-                    totalExpenseCents = state.insightsExpenseCents,
-                    currencySymbol = currency,
-                    hideBalances = hideBalances,
-                )
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CategoryDonutChart(
+                        breakdown = state.insightsCategoryBreakdown,
+                        totalExpenseCents = state.insightsExpenseCents,
+                        currencySymbol = currency,
+                        hideBalances = hideBalances,
+                    )
+                }
                 if (state.insightsCategoryBreakdown.isNotEmpty()) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         state.insightsCategoryBreakdown.forEach { cat ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(9.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(cat.colorHex)),
+                                        )
+                                        Text(
+                                            text = "${cat.name} (${cat.count})",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Text(
+                                        text = "${cat.percentInt}% • ${Formatters.formatMoney(cat.totalCents, currency, hideBalances)}",
+                                        fontFamily = InterFontFamily,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(4.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(10.dp)
-                                            .clip(CircleShape)
+                                            .fillMaxWidth(cat.percentInt.coerceIn(0, 100) / 100f)
+                                            .height(4.dp)
+                                            .clip(RoundedCornerShape(50))
                                             .background(Color(cat.colorHex)),
                                     )
-                                    Text(
-                                        text = "${cat.name} (${cat.count})",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
                                 }
-                                Text(
-                                    text = "${cat.percentInt}% • ${Formatters.formatMoney(cat.totalCents, currency, hideBalances)}",
-                                    fontFamily = InterFontFamily,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.sp,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
                             }
                         }
                     }
@@ -345,6 +384,7 @@ fun InsightsScreen(
             }
         }
 
+        // Planning Tools Grid
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Planning Tools", style = MaterialTheme.typography.titleMedium)
@@ -361,8 +401,8 @@ fun InsightsScreen(
                         modifier = Modifier.weight(1f).testTag("insights_budgets_tile"),
                     )
                     PlanningTile(
-                        title = "Savings Goals",
-                        subtitle = "${state.goalStatuses.size} goals",
+                        title = "Goals",
+                        subtitle = "${state.goalStatuses.size} saved",
                         icon = Icons.Rounded.Savings,
                         accent = AccentGreen,
                         onClick = onOpenGoals,
@@ -402,6 +442,7 @@ fun InsightsScreen(
             }
         }
 
+        // Exports
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -435,24 +476,16 @@ fun InsightsScreen(
 }
 
 @Composable
-private fun InsightMetricTile(
+private fun InsightCompactStat(
     label: String,
     value: String,
     accent: Color,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(18.dp)
-    Column(
-        modifier = modifier
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -461,7 +494,7 @@ private fun InsightMetricTile(
             text = value,
             fontFamily = InterFontFamily,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 15.sp,
+            fontSize = 13.sp,
             color = accent,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -472,8 +505,8 @@ private fun InsightMetricTile(
 @Composable
 private fun LegendDot(color: Color, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(color))
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(color))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -489,11 +522,12 @@ private fun PlanningTile(
     val shape = RoundedCornerShape(18.dp)
     Surface(
         modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
             .clickable(onClick = onClick),
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
     ) {
         Row(
             modifier = Modifier.padding(14.dp),

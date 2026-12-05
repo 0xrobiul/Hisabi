@@ -242,7 +242,11 @@ class LedgerViewModel @Inject constructor(
             dashTxs.filter { it.type == TransactionType.TRANSFER }.sumOf { it.feeCents }
         val dashNet = dashIncome - dashExpense
         val dashBreakdown = buildCategoryBreakdown(dashTxs, categoryMap)
-        val dashChart = buildDailyPoints(dashTxs, dashStart, dashEnd)
+        val dashChart = if (dashPeriod == ReportingPeriod.THIS_YEAR) {
+            buildMonthlyPoints(txs, nowDate.year, prefs.firstDayOfMonth)
+        } else {
+            buildDailyPoints(dashTxs, dashStart, dashEnd)
+        }
 
         // Budgets
         val budgetStatuses = budgets.filter { it.isActive }.map { b ->

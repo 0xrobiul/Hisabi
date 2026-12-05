@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -48,10 +47,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.robiul.hisabi.data.local.CategoryEntity
 import me.robiul.hisabi.data.local.CategoryType
+import me.robiul.hisabi.ui.components.HisabiSubHeader
+import me.robiul.hisabi.ui.components.SegmentedPillBar
+import me.robiul.hisabi.ui.components.VaultCard
 import me.robiul.hisabi.ui.viewmodel.LedgerUiState
 import me.robiul.hisabi.util.AvailableIconOptions
 import me.robiul.hisabi.util.iconForKey
@@ -113,98 +114,76 @@ fun CategoriesScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+            HisabiSubHeader(
+                title = "Categories",
+                subtitle = "${list.size} ${selectedTab.label.lowercase()} categories",
+                onNavigateBack = onNavigateBack,
+                trailing = {
+                    Button(
+                        onClick = {
+                            editingCat = null
+                            showEditor = true
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                        modifier = Modifier.height(44.dp).testTag("categories_add_button"),
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("New", maxLines = 1, softWrap = false)
                     }
-                    Text(
-                        text = "Categories",
-                        style = MaterialTheme.typography.headlineSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Button(
-                    onClick = {
-                        editingCat = null
-                        showEditor = true
-                    },
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.height(44.dp).testTag("categories_add_button"),
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("New", maxLines = 1, softWrap = false)
-                }
-            }
+                },
+            )
         }
 
         item {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                CategoryType.entries.forEach { t ->
-                    FilterChip(
-                        selected = selectedTab == t,
-                        onClick = { selectedTab = t },
-                        label = { Text("${t.label} Categories", maxLines = 1, softWrap = false) },
-                    )
-                }
-            }
+            SegmentedPillBar(
+                items = CategoryType.entries,
+                selectedItem = selectedTab,
+                labelFor = { "${it.label} Categories" },
+                onSelect = { selectedTab = it },
+            )
         }
 
         items(list, key = { it.id }) { cat ->
             val color = Color(cat.colorHex)
-            val rowShape = RoundedCornerShape(18.dp)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(rowShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, rowShape)
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(color.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center,
+            VaultCard(cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(iconForKey(cat.iconKey), contentDescription = cat.name, tint = color, modifier = Modifier.size(20.dp))
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(cat.name, style = MaterialTheme.typography.titleSmall)
-                    val subs = cat.subcategories()
-                    Text(
-                        text = if (subs.isEmpty()) "No subcategories" else subs.joinToString(" • "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        editingCat = cat
-                        showEditor = true
-                    },
-                ) { Icon(Icons.Rounded.Edit, contentDescription = "Edit ${cat.name}") }
-                IconButton(onClick = { pendingDelete = cat }) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete ${cat.name}", tint = MaterialTheme.colorScheme.error)
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(color.copy(alpha = 0.18f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(iconForKey(cat.iconKey), contentDescription = cat.name, tint = color, modifier = Modifier.size(20.dp))
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(cat.name, style = MaterialTheme.typography.titleSmall)
+                        val subs = cat.subcategories()
+                        Text(
+                            text = if (subs.isEmpty()) "No subcategories" else subs.joinToString(" • "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            editingCat = cat
+                            showEditor = true
+                        },
+                    ) { Icon(Icons.Rounded.Edit, contentDescription = "Edit ${cat.name}") }
+                    IconButton(onClick = { pendingDelete = cat }) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete ${cat.name}", tint = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
         }

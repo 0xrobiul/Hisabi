@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,11 +32,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
@@ -44,7 +49,6 @@ import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -77,11 +82,28 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import me.robiul.hisabi.BuildConfig
 import me.robiul.hisabi.R
+import me.robiul.hisabi.ui.components.HisabiTopHeader
+import me.robiul.hisabi.ui.components.PillChip
+import me.robiul.hisabi.ui.components.SegmentedPillBar
+import me.robiul.hisabi.ui.components.VaultCard
 import me.robiul.hisabi.ui.theme.AccentGreen
 import me.robiul.hisabi.ui.theme.ChampagneGold
 import me.robiul.hisabi.ui.theme.InterFontFamily
 import me.robiul.hisabi.ui.viewmodel.LedgerUiState
 import me.robiul.hisabi.util.InputValidation
+
+private enum class ThemeOption(val mode: Int, val label: String) {
+    DARK(1, "Dark"),
+    LIGHT(2, "Light"),
+    SYSTEM(0, "System"),
+}
+
+private enum class SettingsPickerDialog {
+    DATE_FORMAT,
+    BILLING_DAY,
+    DEFAULT_ACCOUNT,
+    DEFAULT_CATEGORY,
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -110,6 +132,7 @@ fun SettingsScreen(
     val prefs = state.preferences
     val context = LocalContext.current
     var showPinDialog by remember { mutableStateOf(false) }
+    var activePicker by remember { mutableStateOf<SettingsPickerDialog?>(null) }
 
     val biometricAvailable = remember(context) {
         BiometricManager.from(context).canAuthenticate(
@@ -121,6 +144,63 @@ fun SettingsScreen(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         onSetNotificationsEnabled(granted)
+    }
+
+    activePicker?.let { picker ->
+        when (picker) {
+            SettingsPickerDialog.DATE_FORMAT -> {
+                OptionPickerDialog(
+                    title = "Date Format",
+                    options = listOf("dd MMM yyyy", "MM/dd/yyyy", "yyyy-MM-dd").map { it to it },
+                    selectedValue = prefs.dateFormatPattern,
+                    onSelect = {
+                        onSetDateFormat(it)
+                        activePicker = null
+                    },
+                    onDismiss = { activePicker = null },
+                )
+            }
+            SettingsPickerDialog.BILLING_DAY -> {
+                OptionPickerDialog(
+                    title = "First Day of Billing Month",
+                    options = listOf(1, 5, 10, 15, 20, 25).map { it to "Day $it" },
+                    selectedValue = prefs.firstDayOfMonth,
+                    onSelect = {
+                        onSetFirstDayOfMonth(it)
+                        activePicker = null
+                    },
+                    onDismiss = { activePicker = null },
+                )
+            }
+            SettingsPickerDialog.DEFAULT_ACCOUNT -> {
+                val opts = listOf<Pair<Long?, String>>(null to "Ask Every Time") +
+                    state.activeAccounts.map { it.id to it.name }
+                OptionPickerDialog(
+                    title = "Default Account",
+                    options = opts,
+                    selectedValue = prefs.defaultAccountId,
+                    onSelect = {
+                        onSetDefaultAccount(it)
+                        activePicker = null
+                    },
+                    onDismiss = { activePicker = null },
+                )
+            }
+            SettingsPickerDialog.DEFAULT_CATEGORY -> {
+                val opts = listOf<Pair<Long?, String>>(null to "Auto / First Category") +
+                    state.expenseCategories.map { it.id to it.name }
+                OptionPickerDialog(
+                    title = "Default Expense Category",
+                    options = opts,
+                    selectedValue = prefs.defaultExpenseCategoryId,
+                    onSelect = {
+                        onSetDefaultExpenseCategory(it)
+                        activePicker = null
+                    },
+                    onDismiss = { activePicker = null },
+                )
+            }
+        }
     }
 
     if (showPinDialog) {
@@ -206,80 +286,130 @@ fun SettingsScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            Column {
-                Text("Settings", style = MaterialTheme.typography.headlineMedium)
-                Text(
-                    text = "Theme, currency, billing cycle, security & offline backups",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            HisabiTopHeader(
+                title = "Settings",
+                subtitle = "Appearance, security, preferences & offline backups",
+            )
+        }
+
+        // Brand Identity Hero Strip
+        item {
+            VaultCard(highlighted = true, cornerRadius = 22.dp, contentPadding = PaddingValues(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_hisabi_brand),
+                        contentDescription = stringResource(R.string.app_name),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(50.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .border(1.dp, ChampagneGold.copy(alpha = 0.35f), RoundedCornerShape(14.dp)),
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.app_name),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontFamily = InterFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(ChampagneGold.copy(alpha = 0.14f))
+                                    .border(1.dp, ChampagneGold.copy(alpha = 0.35f), RoundedCornerShape(50))
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = "v${BuildConfig.VERSION_NAME}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.VerifiedUser,
+                                contentDescription = null,
+                                tint = AccentGreen,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = "100% Offline • On-device Vault",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
         }
 
         // Appearance & Localization
         item {
             SettingsSection(title = "Appearance & Currency") {
-                Text("Theme", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(1 to "Dark", 2 to "Light", 0 to "System").forEach { (mode, label) ->
-                        FilterChip(
-                            selected = prefs.darkThemePreference == mode,
-                            onClick = { onSetThemeMode(mode) },
-                            label = { Text(label) },
-                            modifier = Modifier.testTag("settings_theme_${label.lowercase()}"),
-                        )
-                    }
-                }
-
-                Text("Currency Symbol", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    listOf("৳", "$", "€", "£", "₹").forEach { sym ->
-                        FilterChip(
-                            selected = prefs.currencySymbol == sym,
-                            onClick = { onSetCurrency(sym) },
-                            label = { Text(sym) },
-                        )
-                    }
-                }
-
-                Text("Date Format", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    listOf("dd MMM yyyy", "MM/dd/yyyy", "yyyy-MM-dd").forEach { fmt ->
-                        FilterChip(
-                            selected = prefs.dateFormatPattern == fmt,
-                            onClick = { onSetDateFormat(fmt) },
-                            label = { Text(fmt) },
-                        )
-                    }
-                }
+                val activeTheme = ThemeOption.entries.firstOrNull { it.mode == prefs.darkThemePreference }
+                    ?: ThemeOption.DARK
+                SegmentedPillBar(
+                    items = ThemeOption.entries,
+                    selectedItem = activeTheme,
+                    labelFor = { it.label },
+                    onSelect = { onSetThemeMode(it.mode) },
+                    tagFor = { "settings_theme_${it.label.lowercase()}" },
+                )
 
                 Text(
-                    text = "First Day of Billing Month: Day ${prefs.firstDayOfMonth}",
+                    text = "Currency Symbol",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    listOf(1, 5, 10, 15, 20, 25).forEach { day ->
-                        FilterChip(
-                            selected = prefs.firstDayOfMonth == day,
-                            onClick = { onSetFirstDayOfMonth(day) },
-                            label = { Text("Day $day") },
+                    listOf("৳", "$", "€", "£", "₹").forEach { sym ->
+                        PillChip(
+                            label = sym,
+                            selected = prefs.currencySymbol == sym,
+                            onClick = { onSetCurrency(sym) },
                         )
                     }
                 }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+
+                SettingsValueRow(
+                    icon = Icons.Rounded.CalendarMonth,
+                    title = "Date Format",
+                    valueText = prefs.dateFormatPattern,
+                    onClick = { activePicker = SettingsPickerDialog.DATE_FORMAT },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                SettingsValueRow(
+                    icon = Icons.Rounded.EventRepeat,
+                    title = "Billing Month Start",
+                    valueText = "Day ${prefs.firstDayOfMonth}",
+                    onClick = { activePicker = SettingsPickerDialog.BILLING_DAY },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
 
                 SettingsSwitchRow(
                     title = "Hide Balances by Default",
@@ -290,54 +420,78 @@ fun SettingsScreen(
             }
         }
 
-        // Defaults & Shortcuts
+        // Accounts & Defaults
         item {
+            val defaultAccName = state.activeAccounts.firstOrNull { it.id == prefs.defaultAccountId }?.name ?: "Ask Every Time"
+            val defaultCatName = state.expenseCategories.firstOrNull { it.id == prefs.defaultExpenseCategoryId }?.name ?: "Auto"
+
             SettingsSection(title = "Accounts & Defaults") {
                 if (state.activeAccounts.isNotEmpty()) {
-                    Text("Default Account", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        state.activeAccounts.forEach { acc ->
-                            FilterChip(
-                                selected = prefs.defaultAccountId == acc.id,
-                                onClick = { onSetDefaultAccount(if (prefs.defaultAccountId == acc.id) null else acc.id) },
-                                label = { Text(acc.name) },
-                            )
-                        }
-                    }
+                    SettingsValueRow(
+                        icon = Icons.Rounded.AccountBalanceWallet,
+                        title = "Default Account",
+                        valueText = defaultAccName,
+                        onClick = { activePicker = SettingsPickerDialog.DEFAULT_ACCOUNT },
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                 }
-
                 if (state.expenseCategories.isNotEmpty()) {
-                    Text("Default Expense Category", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        state.expenseCategories.forEach { cat ->
-                            FilterChip(
-                                selected = prefs.defaultExpenseCategoryId == cat.id,
-                                onClick = { onSetDefaultExpenseCategory(if (prefs.defaultExpenseCategoryId == cat.id) null else cat.id) },
-                                label = { Text(cat.name) },
-                            )
-                        }
-                    }
+                    SettingsValueRow(
+                        icon = Icons.Rounded.Category,
+                        title = "Default Expense Category",
+                        valueText = defaultCatName,
+                        onClick = { activePicker = SettingsPickerDialog.DEFAULT_CATEGORY },
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                 }
-
                 SettingsActionRow(
                     icon = Icons.Rounded.AccountBalanceWallet,
                     title = "Manage Accounts & Wallets",
                     subtitle = "${state.accounts.size} total accounts",
                     onClick = onOpenAccounts,
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                 SettingsActionRow(
                     icon = Icons.Rounded.Category,
                     title = "Manage Categories & Subcategories",
                     subtitle = "${state.categories.size} categories configured",
                     onClick = onOpenCategories,
                 )
+            }
+        }
+
+        // Security & Lock
+        item {
+            SettingsSection(title = "Security & Vault Lock") {
+                SettingsActionRow(
+                    icon = Icons.Rounded.Lock,
+                    title = if (prefs.pinHash == null) "Set 4-Digit PIN Lock" else "Change or Remove PIN Lock",
+                    subtitle = if (prefs.pinHash == null) "Currently unlocked" else "PIN protection active",
+                    onClick = { showPinDialog = true },
+                    testTag = "settings_pin_row",
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                SettingsSwitchRow(
+                    title = "Biometric Unlock",
+                    subtitle = when {
+                        prefs.pinHash == null -> "Set a PIN first to enable fingerprint/face unlock"
+                        !biometricAvailable -> "Biometrics not enrolled on this device"
+                        else -> "Unlock vault using fingerprint or face"
+                    },
+                    checked = prefs.biometricEnabled,
+                    enabled = prefs.pinHash != null && biometricAvailable,
+                    onCheckedChange = onSetBiometricEnabled,
+                )
+                if (prefs.pinHash != null) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                    SettingsActionRow(
+                        icon = Icons.Rounded.Lock,
+                        title = "Lock Vault Now",
+                        subtitle = "Require PIN or biometrics immediately",
+                        onClick = onLockNow,
+                        testTag = "settings_lock_now_row",
+                    )
+                }
             }
         }
 
@@ -366,7 +520,7 @@ fun SettingsScreen(
                 )
                 SettingsSwitchRow(
                     title = "Budget Threshold Alerts",
-                    subtitle = "Notify when spending crosses budget threshold",
+                    subtitle = "Notify when spending crosses threshold",
                     checked = prefs.budgetAlertsEnabled,
                     enabled = prefs.notificationsEnabled,
                     onCheckedChange = onSetBudgetAlertsEnabled,
@@ -378,40 +532,6 @@ fun SettingsScreen(
                     enabled = prefs.notificationsEnabled,
                     onCheckedChange = onSetRecurringRemindersEnabled,
                 )
-            }
-        }
-
-        // Security & Lock
-        item {
-            SettingsSection(title = "Security & Vault Lock") {
-                SettingsActionRow(
-                    icon = Icons.Rounded.Lock,
-                    title = if (prefs.pinHash == null) "Set 4-Digit PIN Lock" else "Change or Remove PIN Lock",
-                    subtitle = if (prefs.pinHash == null) "Currently unlocked" else "PIN protection active",
-                    onClick = { showPinDialog = true },
-                    testTag = "settings_pin_row",
-                )
-                SettingsSwitchRow(
-                    title = "Biometric Unlock",
-                    subtitle = when {
-                        prefs.pinHash == null -> "Set a PIN first to enable fingerprint/face unlock"
-                        !biometricAvailable -> "Biometrics not enrolled on this device"
-                        else -> "Unlock vault using fingerprint or face"
-                    },
-                    checked = prefs.biometricEnabled,
-                    enabled = prefs.pinHash != null && biometricAvailable,
-                    onCheckedChange = onSetBiometricEnabled,
-                )
-                if (prefs.pinHash != null) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    SettingsActionRow(
-                        icon = Icons.Rounded.Lock,
-                        title = "Lock Vault Now",
-                        subtitle = "Require PIN or biometrics immediately",
-                        onClick = onLockNow,
-                        testTag = "settings_lock_now_row",
-                    )
-                }
             }
         }
 
@@ -471,102 +591,15 @@ fun SettingsScreen(
             }
         }
 
-        // App Info
+        // Developer & About
         item {
             val uriHandler = LocalUriHandler.current
             val websiteUrl = stringResource(R.string.app_website_url)
-            SettingsSection(title = "App Information") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_hisabi_brand),
-                        contentDescription = stringResource(R.string.app_name),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(52.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .border(1.dp, ChampagneGold.copy(alpha = 0.35f), RoundedCornerShape(14.dp)),
-                    )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.app_name),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontFamily = InterFontFamily,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(ChampagneGold.copy(alpha = 0.14f))
-                                    .border(1.dp, ChampagneGold.copy(alpha = 0.35f), RoundedCornerShape(50))
-                                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                            ) {
-                                Text(
-                                    text = "v${BuildConfig.VERSION_NAME}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        }
-                        Text(
-                            text = "Personal Expense & Multi-Wallet Ledger",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
+            SettingsSection(title = "About") {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.padding(vertical = 4.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(AccentGreen.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.VerifiedUser,
-                            contentDescription = null,
-                            tint = AccentGreen,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = "Private & 100% Offline",
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        Text(
-                            text = "Your accounts, transactions, and receipts stay securely on your device with zero cloud tracking.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.padding(vertical = 4.dp),
+                    modifier = Modifier.padding(vertical = 2.dp),
                 ) {
                     Box(
                         modifier = Modifier
@@ -595,15 +628,16 @@ fun SettingsScreen(
                     }
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .clickable { runCatching { uriHandler.openUri(websiteUrl) } }
                         .testTag("settings_website_row")
-                        .padding(vertical = 6.dp),
+                        .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -631,6 +665,8 @@ fun SettingsScreen(
                             text = websiteUrl,
                             style = MaterialTheme.typography.titleSmall,
                             color = AccentGreen,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     Icon(
@@ -638,27 +674,6 @@ fun SettingsScreen(
                         contentDescription = "Open website",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
-                    )
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "Release ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 11.sp,
-                    )
-                    Text(
-                        text = "Offline Edition",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontSize = 11.sp,
                     )
                 }
             }
@@ -669,22 +684,119 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun <T> OptionPickerDialog(
+    title: String,
+    options: List<Pair<T, String>>,
+    selectedValue: T,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                options.forEach { (value, label) ->
+                    val selected = value == selectedValue
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primaryContainer
+                                else Color.Transparent
+                            )
+                            .clickable { onSelect(value) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (selected) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = "Selected",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        },
+    )
+}
+
+@Composable
 private fun SettingsSection(
     title: String,
     content: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(20.dp)
-    Column(
+    VaultCard(cornerRadius = 22.dp, contentPadding = PaddingValues(16.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        content()
+    }
+}
+
+@Composable
+private fun SettingsValueRow(
+    icon: ImageVector,
+    title: String,
+    valueText: String,
+    onClick: () -> Unit,
+) {
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        content()
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 
@@ -697,7 +809,9 @@ private fun SettingsSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -724,17 +838,24 @@ private fun SettingsActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
-            .padding(vertical = 8.dp),
+            .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }

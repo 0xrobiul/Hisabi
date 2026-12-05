@@ -3,6 +3,7 @@ package me.robiul.hisabi.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,8 +14,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,10 +29,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccessTime
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material3.AlertDialog
@@ -37,7 +42,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -74,6 +78,11 @@ import me.robiul.hisabi.data.local.RecurringFrequency
 import me.robiul.hisabi.data.local.RecurringRuleEntity
 import me.robiul.hisabi.data.local.TransactionEntity
 import me.robiul.hisabi.data.local.TransactionType
+import me.robiul.hisabi.ui.components.HisabiEmptyState
+import me.robiul.hisabi.ui.components.HisabiSubHeader
+import me.robiul.hisabi.ui.components.HisabiTopHeader
+import me.robiul.hisabi.ui.components.PillChip
+import me.robiul.hisabi.ui.components.VaultCard
 import me.robiul.hisabi.ui.theme.ChampagneGold
 import me.robiul.hisabi.ui.theme.InterFontFamily
 import me.robiul.hisabi.ui.theme.SemanticExpense
@@ -186,6 +195,18 @@ fun AddTransactionScreen(
         mutableStateOf(existingTransaction?.receiptPath)
     }
 
+    var showMoreDetails by remember(existingTransaction) {
+        mutableStateOf(
+            existingTransaction != null && (
+                existingTransaction.description.isNotBlank() ||
+                    existingTransaction.notes.isNotBlank() ||
+                    existingTransaction.tagsCsv.isNotBlank() ||
+                    existingTransaction.receiptPath != null ||
+                    existingTransaction.feeCents > 0L
+                )
+        )
+    }
+
     var makeRecurring by remember { mutableStateOf(false) }
     var recurringFreq by remember { mutableStateOf(RecurringFrequency.MONTHLY) }
 
@@ -256,63 +277,46 @@ fun AddTransactionScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (onNavigateBack != null) {
-                IconButton(onClick = onNavigateBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                }
-            }
-            Text(
-                text = if (existingTransaction == null) "Add Transaction" else "Edit Transaction",
-                style = MaterialTheme.typography.headlineMedium,
+        if (onNavigateBack != null) {
+            HisabiSubHeader(
+                title = if (existingTransaction == null) "Add Transaction" else "Edit Transaction",
+                onNavigateBack = onNavigateBack,
+            )
+        } else {
+            HisabiTopHeader(
+                title = "Add Transaction",
+                subtitle = "Record an expense, income, or transfer offline",
             )
         }
 
         if (activeAccounts.isEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp))
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = "Create an Account First",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    text = "Add a Cash, Bank, bKash, Nagad, or Credit Card wallet before recording transactions.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Button(
-                    onClick = onOpenAddAccount,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.height(48.dp),
-                ) {
-                    Text("Create Account")
-                }
-            }
+            HisabiEmptyState(
+                icon = Icons.Rounded.AccountBalanceWallet,
+                title = "Create an Account First",
+                subtitle = "Add a Cash, Bank, bKash, Nagad, or Credit Card wallet before recording transactions.",
+                action = {
+                    Button(
+                        onClick = onOpenAddAccount,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.height(48.dp),
+                    ) {
+                        Text("Create Account")
+                    }
+                },
+            )
             return
         }
 
-        // Type Switcher
+        // Sleek Type Switcher
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
                 .padding(5.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
@@ -362,94 +366,79 @@ fun AddTransactionScreen(
             }
         }
 
-        // Amount Input + Fast BDT Quick Increments
+        // Hero Amount & Title Card
         val amountError = if (amountTouched) {
             InputValidation.validatePositiveAmountError(amountInput, currency)
         } else null
-        OutlinedTextField(
-            value = amountInput,
-            onValueChange = {
-                amountTouched = true
-                val sanitized = InputValidation.sanitizeDecimalInput(it)
-                amountInput = sanitized
-                selectedChargePercentBps?.let { bps ->
-                    val amtCents = Formatters.parseAmountToCents(sanitized) ?: 0L
-                    val calcFee = Formatters.computePercentageCents(amtCents, bps)
-                    feeInput = if (calcFee > 0L) Formatters.centsToEditableString(calcFee) else ""
-                }
-            },
-            label = { Text("Amount ($currency)") },
-            textStyle = MaterialTheme.typography.headlineSmall.copy(
-                fontFamily = InterFontFamily,
-                fontWeight = FontWeight.SemiBold,
-            ),
-            isError = amountError != null,
-            supportingText = amountError?.let { msg -> { Text(msg) } },
-            shape = RoundedCornerShape(16.dp),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("tx_amount_input"),
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            listOf(50L, 100L, 500L, 1000L, 5000L).forEach { step ->
-                FilterChip(
-                    selected = false,
-                    onClick = {
-                        amountTouched = true
-                        val cur = Formatters.parseAmountToCents(amountInput) ?: 0L
-                        val nextCents = cur + step * 100L
-                        amountInput = Formatters.centsToEditableString(nextCents)
-                        selectedChargePercentBps?.let { bps ->
-                            val calcFee = Formatters.computePercentageCents(nextCents, bps)
-                            feeInput = if (calcFee > 0L) Formatters.centsToEditableString(calcFee) else ""
-                        }
-                    },
-                    label = { Text("+$currency$step", maxLines = 1, softWrap = false) },
-                )
-            }
-        }
-
         val feeError = InputValidation.validateOptionalNonNegativeAmountError(feeInput)
-        if (txType == TransactionType.EXPENSE) {
+
+        VaultCard(highlighted = true, cornerRadius = 22.dp, contentPadding = PaddingValues(16.dp)) {
             OutlinedTextField(
-                value = feeInput,
+                value = amountInput,
                 onValueChange = {
-                    selectedChargePercentBps = null
-                    feeInput = InputValidation.sanitizeDecimalInput(it)
+                    amountTouched = true
+                    val sanitized = InputValidation.sanitizeDecimalInput(it)
+                    amountInput = sanitized
+                    selectedChargePercentBps?.let { bps ->
+                        val amtCents = Formatters.parseAmountToCents(sanitized) ?: 0L
+                        val calcFee = Formatters.computePercentageCents(amtCents, bps)
+                        feeInput = if (calcFee > 0L) Formatters.centsToEditableString(calcFee) else ""
+                    }
                 },
-                label = { Text("Fee / Cashout Charge ($currency, optional)") },
-                isError = feeError != null,
-                supportingText = feeError?.let { msg -> { Text(msg) } },
+                label = { Text("Amount ($currency)") },
+                textStyle = MaterialTheme.typography.headlineSmall.copy(
+                    fontFamily = InterFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                isError = amountError != null,
+                supportingText = amountError?.let { msg -> { Text(msg) } },
                 shape = RoundedCornerShape(16.dp),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("tx_amount_input"),
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(50L, 100L, 500L, 1000L, 5000L).forEach { step ->
+                    PillChip(
+                        label = "+$currency$step",
+                        selected = false,
+                        onClick = {
+                            amountTouched = true
+                            val cur = Formatters.parseAmountToCents(amountInput) ?: 0L
+                            val nextCents = cur + step * 100L
+                            amountInput = Formatters.centsToEditableString(nextCents)
+                            selectedChargePercentBps?.let { bps ->
+                                val calcFee = Formatters.computePercentageCents(nextCents, bps)
+                                feeInput = if (calcFee > 0L) Formatters.centsToEditableString(calcFee) else ""
+                            }
+                        },
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = titleInput,
+                onValueChange = { if (it.length <= 80) titleInput = it },
+                label = { Text("Title (e.g. Lunch, Rickshaw, Salary)") },
+                shape = RoundedCornerShape(16.dp),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("tx_title_input"),
             )
         }
 
-        // Title
-        OutlinedTextField(
-            value = titleInput,
-            onValueChange = { if (it.length <= 80) titleInput = it },
-            label = { Text("Title (e.g. Lunch, Rickshaw, Freelance Pay)") },
-            shape = RoundedCornerShape(16.dp),
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-            singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("tx_title_input"),
-        )
-
-        // Account Selector
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Account Selector Card
+        VaultCard(cornerRadius = 22.dp, contentPadding = PaddingValues(16.dp)) {
             Text(
                 text = if (txType == TransactionType.TRANSFER) "From Account" else "Account",
                 style = MaterialTheme.typography.labelLarge,
@@ -462,7 +451,8 @@ fun AddTransactionScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 activeAccounts.forEach { acc ->
-                    FilterChip(
+                    PillChip(
+                        label = acc.name,
                         selected = selectedAccountId == acc.id,
                         onClick = {
                             selectedAccountId = acc.id
@@ -470,14 +460,11 @@ fun AddTransactionScreen(
                                 toAccountId = activeAccounts.firstOrNull { it.id != acc.id }?.id
                             }
                         },
-                        label = { Text(acc.name) },
                     )
                 }
             }
-        }
 
-        if (txType == TransactionType.TRANSFER) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (txType == TransactionType.TRANSFER) {
                 Text(
                     text = "To Account",
                     style = MaterialTheme.typography.labelLarge,
@@ -498,31 +485,25 @@ fun AddTransactionScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         destAccounts.forEach { acc ->
-                            FilterChip(
+                            PillChip(
+                                label = acc.name,
                                 selected = toAccountId == acc.id,
                                 onClick = { toAccountId = acc.id },
-                                label = { Text(acc.name, maxLines = 1, softWrap = false) },
                             )
                         }
                     }
                 }
             }
+        }
 
-            // Dedicated Transfer Charge / Fee Section
+        if (txType == TransactionType.TRANSFER) {
+            // Transfer Charge / Fee Card
             val curAmtCents = Formatters.parseAmountToCents(amountInput) ?: 0L
             val curFeeCents = (Formatters.parseAmountToCents(feeInput) ?: 0L).coerceAtLeast(0L)
             val fromAcc = activeAccounts.firstOrNull { it.id == selectedAccountId }
             val toAcc = activeAccounts.firstOrNull { it.id == toAccountId }
-            val chargeCardShape = RoundedCornerShape(18.dp)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(chargeCardShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, chargeCardShape)
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+
+            VaultCard(cornerRadius = 22.dp, contentPadding = PaddingValues(16.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -548,13 +529,13 @@ fun AddTransactionScreen(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    FilterChip(
+                    PillChip(
+                        label = "No Charge",
                         selected = feeInput.isBlank() && selectedChargePercentBps == null,
                         onClick = {
                             selectedChargePercentBps = null
                             feeInput = ""
                         },
-                        label = { Text("No Charge", maxLines = 1, softWrap = false) },
                         modifier = Modifier.testTag("transfer_charge_free"),
                     )
                     listOf(
@@ -562,26 +543,26 @@ fun AddTransactionScreen(
                         "1.20%" to 120,
                         "1.50%" to 150,
                     ).forEach { (label, bps) ->
-                        FilterChip(
+                        PillChip(
+                            label = label,
                             selected = selectedChargePercentBps == bps,
                             onClick = {
                                 selectedChargePercentBps = bps
                                 val calcFee = Formatters.computePercentageCents(curAmtCents, bps)
                                 feeInput = if (calcFee > 0L) Formatters.centsToEditableString(calcFee) else ""
                             },
-                            label = { Text(label, maxLines = 1, softWrap = false) },
                             modifier = Modifier.testTag("transfer_charge_pct_$bps"),
                         )
                     }
                     listOf(5L, 10L, 15L, 20L).forEach { flat ->
                         val flatCents = flat * 100L
-                        FilterChip(
+                        PillChip(
+                            label = "$currency$flat",
                             selected = selectedChargePercentBps == null && curFeeCents == flatCents,
                             onClick = {
                                 selectedChargePercentBps = null
                                 feeInput = Formatters.centsToEditableString(flatCents)
                             },
-                            label = { Text("$currency$flat", maxLines = 1, softWrap = false) },
                             modifier = Modifier.testTag("transfer_charge_flat_$flat"),
                         )
                     }
@@ -608,7 +589,7 @@ fun AddTransactionScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(MaterialTheme.colorScheme.surfaceContainer)
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -679,8 +660,8 @@ fun AddTransactionScreen(
                 }
             }
         } else {
-            // Category + Subcategory Selection
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Category + Subcategory Selection Card
+            VaultCard(cornerRadius = 22.dp, contentPadding = PaddingValues(16.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -691,28 +672,25 @@ fun AddTransactionScreen(
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    TextButton(onClick = onOpenCategories) { Text("Manage Categories") }
+                    TextButton(
+                        onClick = onOpenCategories,
+                        modifier = Modifier.defaultMinSize(minHeight = 40.dp),
+                    ) { Text("Manage") }
                 }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     categoriesForType.forEach { cat ->
-                        FilterChip(
+                        PillChip(
+                            label = cat.name,
                             selected = selectedCategoryId == cat.id,
+                            leadingIcon = iconForKey(cat.iconKey),
+                            leadingTint = Color(cat.colorHex),
                             onClick = {
                                 selectedCategoryId = cat.id
                                 selectedSubcategory = ""
                             },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = iconForKey(cat.iconKey),
-                                    contentDescription = null,
-                                    tint = Color(cat.colorHex),
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            },
-                            label = { Text(cat.name) },
                         )
                     }
                 }
@@ -729,10 +707,10 @@ fun AddTransactionScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         subs.forEach { sub ->
-                            FilterChip(
+                            PillChip(
+                                label = sub,
                                 selected = selectedSubcategory == sub,
                                 onClick = { selectedSubcategory = if (selectedSubcategory == sub) "" else sub },
-                                label = { Text(sub) },
                             )
                         }
                     }
@@ -793,86 +771,119 @@ fun AddTransactionScreen(
             }
         }
 
-        // Description, Notes & Tags
-        OutlinedTextField(
-            value = descriptionInput,
-            onValueChange = { descriptionInput = it },
-            label = { Text("Description (optional)") },
-            shape = RoundedCornerShape(16.dp),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = notesInput,
-            onValueChange = { notesInput = it },
-            label = { Text("Notes (optional)") },
-            shape = RoundedCornerShape(16.dp),
-            minLines = 2,
-            maxLines = 3,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = tagsInput,
-            onValueChange = { tagsInput = it },
-            label = { Text("Tags (comma separated, e.g. office, eid, urgent)") },
-            shape = RoundedCornerShape(16.dp),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        // Optional Receipt Image (Zero-permission Android Photo Picker)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Collapsible Optional Details (Fee for Expense, Notes, Tags, Receipt)
+        VaultCard(cornerRadius = 20.dp, contentPadding = PaddingValues(14.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 40.dp)
+                    .clickable { showMoreDetails = !showMoreDetails },
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedButton(
-                    onClick = {
-                        onBeforeExternalPicker()
-                        receiptPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    },
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.height(48.dp),
-                ) {
-                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(if (receiptPath == null) "Attach Receipt" else "Change Receipt")
-                }
-                if (receiptPath != null) {
-                    IconButton(onClick = { receiptPath = null }) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Remove receipt")
-                    }
-                }
+                Text(
+                    text = "Notes, Tags & Receipt (Optional)",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Icon(
+                    imageVector = if (showMoreDetails) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = if (showMoreDetails) "Collapse details" else "Expand details",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            receiptPath?.let { path ->
-                val f = File(path)
-                if (f.exists()) {
-                    AsyncImage(
-                        model = f,
-                        contentDescription = "Receipt preview",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(150.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
+
+            AnimatedVisibility(visible = showMoreDetails) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (txType == TransactionType.EXPENSE) {
+                        OutlinedTextField(
+                            value = feeInput,
+                            onValueChange = {
+                                selectedChargePercentBps = null
+                                feeInput = InputValidation.sanitizeDecimalInput(it)
+                            },
+                            label = { Text("Fee / Cashout Charge ($currency, optional)") },
+                            isError = feeError != null,
+                            supportingText = feeError?.let { msg -> { Text(msg) } },
+                            shape = RoundedCornerShape(16.dp),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = descriptionInput,
+                        onValueChange = { descriptionInput = it },
+                        label = { Text("Description (optional)") },
+                        shape = RoundedCornerShape(16.dp),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
                     )
+                    OutlinedTextField(
+                        value = notesInput,
+                        onValueChange = { notesInput = it },
+                        label = { Text("Notes (optional)") },
+                        shape = RoundedCornerShape(16.dp),
+                        minLines = 2,
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = tagsInput,
+                        onValueChange = { tagsInput = it },
+                        label = { Text("Tags (comma separated, e.g. office, eid)") },
+                        shape = RoundedCornerShape(16.dp),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                onBeforeExternalPicker()
+                                receiptPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.height(48.dp),
+                        ) {
+                            Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(if (receiptPath == null) "Attach Receipt" else "Change Receipt")
+                        }
+                        if (receiptPath != null) {
+                            IconButton(onClick = { receiptPath = null }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Remove receipt")
+                            }
+                        }
+                    }
+
+                    receiptPath?.let { path ->
+                        val f = File(path)
+                        if (f.exists()) {
+                            AsyncImage(
+                                model = f,
+                                contentDescription = "Receipt preview",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(145.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        // Optional Recurring Toggle when creating new Expense/Income
+        // Optional Recurring Toggle
         if (existingTransaction == null && txType != TransactionType.TRANSFER) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            VaultCard(cornerRadius = 20.dp, contentPadding = PaddingValues(14.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -895,10 +906,10 @@ fun AddTransactionScreen(
                             RecurringFrequency.MONTHLY,
                             RecurringFrequency.YEARLY,
                         ).forEach { freq ->
-                            FilterChip(
+                            PillChip(
+                                label = freq.label,
                                 selected = recurringFreq == freq,
                                 onClick = { recurringFreq = freq },
-                                label = { Text(freq.label) },
                             )
                         }
                     }

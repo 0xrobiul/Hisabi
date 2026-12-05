@@ -1,11 +1,6 @@
 package me.robiul.hisabi.ui.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -23,12 +19,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -55,7 +51,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,6 +59,9 @@ import me.robiul.hisabi.data.local.BudgetEntity
 import me.robiul.hisabi.data.local.BudgetPeriod
 import me.robiul.hisabi.data.local.TransactionType
 import me.robiul.hisabi.ui.components.BudgetStatusCard
+import me.robiul.hisabi.ui.components.HisabiEmptyState
+import me.robiul.hisabi.ui.components.HisabiSubHeader
+import me.robiul.hisabi.ui.components.VaultCard
 import me.robiul.hisabi.ui.viewmodel.BudgetStatus
 import me.robiul.hisabi.ui.viewmodel.LedgerUiState
 import me.robiul.hisabi.util.Formatters
@@ -152,65 +150,43 @@ fun BudgetsScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+            HisabiSubHeader(
+                title = "Budgets",
+                subtitle = "Monthly, weekly & custom limits",
+                onNavigateBack = onNavigateBack,
+                trailing = {
+                    Button(
+                        onClick = {
+                            editingBudget = null
+                            showEditor = true
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                        modifier = Modifier.height(44.dp).testTag("budgets_add_button"),
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Add", maxLines = 1, softWrap = false)
                     }
-                    Text(
-                        text = "Budgets",
-                        style = MaterialTheme.typography.headlineSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Button(
-                    onClick = {
-                        editingBudget = null
-                        showEditor = true
-                    },
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.height(44.dp).testTag("budgets_add_button"),
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Add", maxLines = 1, softWrap = false)
-                }
-            }
+                },
+            )
         }
 
         if (state.budgetStatuses.isEmpty()) {
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp))
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "No budgets yet. Create a monthly, weekly, or custom spending limit to receive threshold alerts.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                HisabiEmptyState(
+                    icon = Icons.Rounded.PieChart,
+                    title = "No budgets yet",
+                    subtitle = "Create a monthly, weekly, or custom spending limit to receive threshold alerts.",
+                )
             }
         } else {
             items(state.budgetStatuses, key = { it.budget.id }) { status ->
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     BudgetStatusCard(
                         status = status,
                         currencySymbol = currency,
@@ -249,29 +225,29 @@ fun BudgetsScreen(
                 Text(
                     text = "Historical Monthly Budgets",
                     style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(top = 8.dp),
+                    modifier = Modifier.padding(top = 6.dp),
                 )
             }
             item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                VaultCard(
+                    cornerRadius = 18.dp,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                 ) {
-                    IconButton(onClick = { historyMonth = historyMonth.minusMonths(1) }) {
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Previous month")
-                    }
-                    Text(
-                        text = Formatters.formatBillingMonthLabel(historyMonth.year, historyMonth.monthValue),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    IconButton(onClick = { historyMonth = historyMonth.plusMonths(1) }) {
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Next month")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = { historyMonth = historyMonth.minusMonths(1) }) {
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Previous month")
+                        }
+                        Text(
+                            text = Formatters.formatBillingMonthLabel(historyMonth.year, historyMonth.monthValue),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        IconButton(onClick = { historyMonth = historyMonth.plusMonths(1) }) {
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Next month")
+                        }
                     }
                 }
             }

@@ -537,7 +537,10 @@ fun CardVaultApp(
                         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                        HorizontalDivider(
+                            thickness = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                        )
                         NavigationBar(
                             windowInsets = WindowInsets.navigationBars,
                             containerColor = MaterialTheme.colorScheme.surface,
@@ -556,22 +559,28 @@ fun CardVaultApp(
                                         icon = {
                                             Box(
                                                 modifier = Modifier
-                                                    .size(44.dp)
+                                                    .size(48.dp)
                                                     .clip(CircleShape)
-                                                    .background(MaterialTheme.colorScheme.primary)
-                                                    .border(
-                                                        width = if (selected) 2.dp else 0.dp,
-                                                        color = if (selected) MaterialTheme.colorScheme.onBackground else Color.Transparent,
-                                                        shape = CircleShape,
+                                                    .background(
+                                                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                                        else Color.Transparent
                                                     ),
                                                 contentAlignment = Alignment.Center,
                                             ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.Add,
-                                                    contentDescription = "Add Transaction",
-                                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                                    modifier = Modifier.size(25.dp),
-                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(40.dp)
+                                                        .clip(CircleShape)
+                                                        .background(MaterialTheme.colorScheme.primary),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Add,
+                                                        contentDescription = "Add Transaction",
+                                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                                        modifier = Modifier.size(23.dp),
+                                                    )
+                                                }
                                             }
                                         },
                                         label = {

@@ -1,14 +1,20 @@
 package me.robiul.hisabi.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,22 +23,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
@@ -50,7 +56,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.robiul.hisabi.data.local.TransactionEntity
 import me.robiul.hisabi.data.local.TransactionType
+import me.robiul.hisabi.ui.components.HisabiEmptyState
+import me.robiul.hisabi.ui.components.HisabiSearchField
+import me.robiul.hisabi.ui.components.HisabiTopHeader
+import me.robiul.hisabi.ui.components.PillChip
+import me.robiul.hisabi.ui.components.SegmentedPillBar
 import me.robiul.hisabi.ui.components.TransactionRow
+import me.robiul.hisabi.ui.components.VaultCard
 import me.robiul.hisabi.ui.theme.InterFontFamily
 import me.robiul.hisabi.ui.theme.SemanticExpense
 import me.robiul.hisabi.ui.theme.SemanticIncome
@@ -66,7 +78,14 @@ enum class ActivitySort(val label: String) {
     AMOUNT_ASC("Lowest Amount"),
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private enum class ActivityPrimaryTab(val label: String, val type: TransactionType?) {
+    ALL("All", null),
+    EXPENSE("Expense", TransactionType.EXPENSE),
+    INCOME("Income", TransactionType.INCOME),
+    TRANSFER("Transfer", TransactionType.TRANSFER),
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ActivityScreen(
     state: LedgerUiState,
@@ -79,6 +98,7 @@ fun ActivityScreen(
     var sortBy by remember { mutableStateOf(ActivitySort.DATE_DESC) }
     var showSortMenu by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
+    var showFiltersPanel by remember { mutableStateOf(false) }
     var rangeStartMs by remember { mutableStateOf<Long?>(null) }
     var rangeEndMs by remember { mutableStateOf<Long?>(null) }
 
@@ -87,6 +107,15 @@ fun ActivityScreen(
     val currency = state.preferences.currencySymbol
     val hideBalances = state.preferences.hideBalances
     val datePattern = state.preferences.dateFormatPattern
+
+    val activeExtraFilterCount = remember(filterType, filterAccountId, filterCategoryId, rangeStartMs) {
+        var count = 0
+        if (filterType == TransactionType.SAVINGS_CONTRIBUTION || filterType == TransactionType.ADJUSTMENT) count++
+        if (filterAccountId != null) count++
+        if (filterCategoryId != null) count++
+        if (rangeStartMs != null) count++
+        count
+    }
 
     val filtered = remember(
         state.transactions,
@@ -165,40 +194,49 @@ fun ActivityScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text("Activity", style = MaterialTheme.typography.headlineMedium)
-                    Text(
-                        text = "${filtered.size} matching transaction(s)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Row {
-                    IconButton(
-                        onClick = { showDatePicker = true },
-                        modifier = Modifier.testTag("activity_date_range_button"),
+            HisabiTopHeader(
+                title = "Activity",
+                subtitle = "${filtered.size} matching transaction(s)",
+                trailing = {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (rangeStartMs != null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                     ) {
-                        Icon(
-                            Icons.Rounded.CalendarMonth,
-                            contentDescription = "Filter by date range",
-                            tint = if (rangeStartMs != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
-                        )
-                    }
-                    Box {
                         IconButton(
-                            onClick = { showSortMenu = true },
-                            modifier = Modifier.testTag("activity_sort_button"),
+                            onClick = { showDatePicker = true },
+                            modifier = Modifier.size(44.dp).testTag("activity_date_range_button"),
                         ) {
-                            Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = "Sort transactions")
+                            Icon(
+                                imageVector = Icons.Rounded.CalendarMonth,
+                                contentDescription = "Filter by date range",
+                                tint = if (rangeStartMs != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                    }
+
+                    Box {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                        ) {
+                            IconButton(
+                                onClick = { showSortMenu = true },
+                                modifier = Modifier.size(44.dp).testTag("activity_sort_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Sort,
+                                    contentDescription = "Sort transactions",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
                         }
                         DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
                             ActivitySort.entries.forEach { option ->
@@ -212,82 +250,164 @@ fun ActivityScreen(
                             }
                         }
                     }
-                }
-            }
-        }
-
-        item {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text("Search title, notes, category, #tags...") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Clear search")
-                        }
-                    }
                 },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("activity_search_input"),
             )
         }
 
-        // Type & Date Filter Chips
         item {
+            HisabiSearchField(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                placeholder = "Search title, notes, category, #tags...",
+                modifier = Modifier.testTag("activity_search_input"),
+            )
+        }
+
+        // Single clean segmented bar + Filters toggle pill
+        item {
+            val activeTab = ActivityPrimaryTab.entries.firstOrNull { it.type == filterType }
+                ?: ActivityPrimaryTab.ALL
+
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilterChip(
-                    selected = filterType == null,
-                    onClick = { filterType = null },
-                    label = { Text("All Types") },
+                SegmentedPillBar(
+                    items = ActivityPrimaryTab.entries,
+                    selectedItem = activeTab,
+                    labelFor = { it.label },
+                    onSelect = { tab -> filterType = tab.type },
+                    modifier = Modifier.weight(1f),
                 )
-                listOf(
-                    TransactionType.EXPENSE,
-                    TransactionType.INCOME,
-                    TransactionType.TRANSFER,
-                    TransactionType.SAVINGS_CONTRIBUTION,
-                    TransactionType.ADJUSTMENT,
-                ).forEach { type ->
-                    FilterChip(
-                        selected = filterType == type,
-                        onClick = { filterType = if (filterType == type) null else type },
-                        label = { Text(type.label) },
-                    )
+
+                val filtersActive = showFiltersPanel || activeExtraFilterCount > 0
+                Box(
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            if (filtersActive) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerLow
+                        )
+                        .border(
+                            1.dp,
+                            if (filtersActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                            RoundedCornerShape(16.dp),
+                        )
+                        .clickable { showFiltersPanel = !showFiltersPanel }
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = "More filters",
+                            tint = if (filtersActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(17.dp),
+                        )
+                        if (activeExtraFilterCount > 0) {
+                            Text(
+                                text = "$activeExtraFilterCount",
+                                fontFamily = InterFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        // Account & Category Filter Chips
-        if (state.accounts.isNotEmpty() || state.categories.isNotEmpty()) {
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    state.accounts.forEach { acc ->
-                        FilterChip(
-                            selected = filterAccountId == acc.id,
-                            onClick = { filterAccountId = if (filterAccountId == acc.id) null else acc.id },
-                            label = { Text(acc.name) },
+        // Collapsible advanced filters (Accounts, Categories, Other Types)
+        item {
+            AnimatedVisibility(visible = showFiltersPanel) {
+                VaultCard(contentPadding = PaddingValues(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Filter By",
+                            style = MaterialTheme.typography.titleSmall,
                         )
+                        if (activeExtraFilterCount > 0 || filterType != null) {
+                            TextButton(
+                                onClick = {
+                                    filterType = null
+                                    filterAccountId = null
+                                    filterCategoryId = null
+                                    rangeStartMs = null
+                                    rangeEndMs = null
+                                }
+                            ) {
+                                Text("Reset All")
+                            }
+                        }
                     }
-                    state.categories.forEach { cat ->
-                        FilterChip(
-                            selected = filterCategoryId == cat.id,
-                            onClick = { filterCategoryId = if (filterCategoryId == cat.id) null else cat.id },
-                            label = { Text(cat.name) },
+
+                    Text(
+                        text = "Other Types",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        listOf(TransactionType.SAVINGS_CONTRIBUTION, TransactionType.ADJUSTMENT).forEach { t ->
+                            PillChip(
+                                label = t.label,
+                                selected = filterType == t,
+                                onClick = { filterType = if (filterType == t) null else t },
+                            )
+                        }
+                    }
+
+                    if (state.accounts.isNotEmpty()) {
+                        Text(
+                            text = "Accounts",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            state.accounts.forEach { acc ->
+                                PillChip(
+                                    label = acc.name,
+                                    selected = filterAccountId == acc.id,
+                                    onClick = { filterAccountId = if (filterAccountId == acc.id) null else acc.id },
+                                )
+                            }
+                        }
+                    }
+
+                    if (state.categories.isNotEmpty()) {
+                        Text(
+                            text = "Categories",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            state.categories.forEach { cat ->
+                                PillChip(
+                                    label = cat.name,
+                                    selected = filterCategoryId == cat.id,
+                                    onClick = { filterCategoryId = if (filterCategoryId == cat.id) null else cat.id },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -295,21 +415,11 @@ fun ActivityScreen(
 
         if (filtered.isEmpty()) {
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp))
-                        .padding(28.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "No transactions match the current filters.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                HisabiEmptyState(
+                    icon = Icons.AutoMirrored.Rounded.ReceiptLong,
+                    title = "No matching transactions",
+                    subtitle = "Try clearing your search query or adjusting the active period and filters.",
+                )
             }
         } else if (groupedByDate.isNotEmpty()) {
             groupedByDate.forEach { (date, dayTxs) ->

@@ -1,9 +1,6 @@
 package me.robiul.hisabi.ui.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,7 +16,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -40,7 +38,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import me.robiul.hisabi.data.local.AccountEntity
 import me.robiul.hisabi.data.local.TransactionEntity
 import me.robiul.hisabi.ui.components.BankCardVisual
+import me.robiul.hisabi.ui.components.HisabiEmptyState
+import me.robiul.hisabi.ui.components.HisabiSubHeader
 import me.robiul.hisabi.ui.components.TransactionRow
 import me.robiul.hisabi.ui.viewmodel.LedgerUiState
 import me.robiul.hisabi.util.Formatters
@@ -68,67 +67,36 @@ fun AccountsManagerScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+            HisabiSubHeader(
+                title = "Accounts & Cards",
+                subtitle = "${active.size} active • ${archived.size} archived",
+                onNavigateBack = onNavigateBack,
+                trailing = {
+                    Button(
+                        onClick = onAddAccount,
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                        modifier = Modifier.height(44.dp).testTag("accounts_add_button"),
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("New", maxLines = 1)
                     }
-                    Column {
-                        Text(
-                            text = "Accounts & Wallets",
-                            style = MaterialTheme.typography.headlineSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = "${active.size} active • ${archived.size} archived",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                    }
-                }
-                Button(
-                    onClick = onAddAccount,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.height(44.dp).testTag("accounts_add_button"),
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("New", maxLines = 1)
-                }
-            }
+                },
+            )
         }
 
         if (active.isEmpty() && archived.isEmpty()) {
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp))
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "No accounts yet. Add Cash, Bank, bKash, Nagad, Rocket, Upay, or Credit Card.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                HisabiEmptyState(
+                    icon = Icons.Rounded.AccountBalanceWallet,
+                    title = "No accounts yet",
+                    subtitle = "Add Cash, Bank, bKash, Nagad, Rocket, Upay, or Credit Card wallets to start tracking.",
+                )
             }
         }
 
@@ -281,29 +249,19 @@ fun AccountDetailScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+            HisabiSubHeader(
+                title = account.name,
+                subtitle = account.accountType.label,
+                onNavigateBack = onNavigateBack,
+                trailing = {
+                    IconButton(
+                        onClick = { onEditAccount(account) },
+                        modifier = Modifier.testTag("account_detail_edit_button"),
+                    ) {
+                        Icon(Icons.Rounded.Edit, contentDescription = "Edit account")
                     }
-                    Text(
-                        text = account.name,
-                        style = MaterialTheme.typography.headlineSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                IconButton(onClick = { onEditAccount(account) }, modifier = Modifier.testTag("account_detail_edit_button")) {
-                    Icon(Icons.Rounded.Edit, contentDescription = "Edit account")
-                }
-            }
+                },
+            )
         }
 
         item {
@@ -349,21 +307,11 @@ fun AccountDetailScreen(
 
         if (accountTxs.isEmpty()) {
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp))
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "No transactions recorded for this account yet.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                HisabiEmptyState(
+                    icon = Icons.AutoMirrored.Rounded.ReceiptLong,
+                    title = "No account activity yet",
+                    subtitle = "Transactions linked to ${account.name} will show up here.",
+                )
             }
         } else {
             items(accountTxs, key = { it.id }) { tx ->
